@@ -82,6 +82,11 @@ public final class DockMonitorDaemon: @unchecked Sendable {
 
         if options.verbose {
             print("[dock-clamshell] Listening for clamshell, display, and wake events (mode=\(options.mode.rawValue))")
+            fflush(stdout)
+        } else if isatty(STDOUT_FILENO) != 0 {
+            print("[dock-clamshell] Running in foreground (mode=\(options.mode.rawValue)). Press Ctrl-C to stop.")
+            print("[dock-clamshell] Tip: use --once to apply once, --status to inspect, or --set-mode <mode> to update the LaunchAgent.")
+            fflush(stdout)
         }
 
         CFRunLoopRun()

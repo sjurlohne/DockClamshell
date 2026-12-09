@@ -23,9 +23,30 @@ In `external-display` mode, Dock autohide is disabled whenever at least one exte
 ## Requirements
 
 - macOS 14 or later
-- Xcode or Swift Command Line Tools (to build from source)
+- Xcode or Swift Command Line Tools (only required when building from source)
 
 ## Install
+
+### Option 1: macOS Installer Package (`.pkg`)
+
+Open `DockClamshell-1.0.0.pkg` in Installer.app and click **Customize** if you want to adjust options:
+
+- **Disable Dock Autohide Delay (`--no-delay`)** — enabled by default
+- **Disable Dock Autohide Animation (`--no-animation`)** — enabled by default
+- **Show Dock on Any External Display (`--mode external-display`)** — disabled by default
+
+Or install from Terminal:
+
+```zsh
+sudo installer -pkg DockClamshell-1.0.0.pkg -target /
+```
+
+The `.pkg` installs:
+- `/usr/local/bin/dock-clamshell` (universal `arm64` + `x86_64` binary)
+- `/Library/LaunchAgents/dk.envo-it.dock-clamshell.plist` (`RunAtLoad`, `KeepAlive`, `ProcessType: Background`)
+- `/Library/Application Support/DockClamshell/` (`configure-agent.sh` and `uninstall.sh`)
+
+### Option 2: Build & Install from Source (`install.sh`)
 
 Install the LaunchAgent with default Dock timing:
 
@@ -45,7 +66,17 @@ Install in `external-display` mode (shows the Dock whenever an external display 
 ./install.sh --mode external-display --no-delay --no-animation
 ```
 
-`install.sh` builds a release binary, installs it to `~/.local/bin/dock-clamshell`, writes `~/Library/LaunchAgents/com.sjl.dock-clamshell.plist` (`RunAtLoad`, `KeepAlive`, `ProcessType: Background`), and bootstraps the agent in your current `gui/$(id -u)` session.
+`install.sh` builds a release binary, installs it to `~/.local/bin/dock-clamshell`, writes `~/Library/LaunchAgents/dk.envo-it.dock-clamshell.plist` (`RunAtLoad`, `KeepAlive`, `ProcessType: Background`), and bootstraps the agent in your current `gui/$(id -u)` session.
+
+## Build the `.pkg`
+
+To build a universal (`arm64` + `x86_64`) distribution package in `./dist/`:
+
+```zsh
+./packaging/build_pkg.sh
+```
+
+Run `./packaging/build_pkg.sh --help` for signing (`--sign-app`, `--sign-pkg`), architecture (`--arch`), and version (`--version`) options.
 
 ## CLI Options
 
@@ -71,35 +102,71 @@ Install in `external-display` mode (shows the Dock whenever an external display 
 --once
     Apply timing/autohide once for current state and exit
 --status
-    Print current display, clamshell, and Dock state without changes
+    Print current display, clamshell, Dock, and LaunchAgent state without changes
+--set-mode <clamshell|external-display>
+    Update installed LaunchAgent trigger mode (preserving other flags) and reload
+--configure
+    Replace installed LaunchAgent options with flags passed on this command and reload
 -v, --verbose
     Log state evaluations and Dock updates
+-V, --version
+    Print version information
 -h, --help
     Show help
 ```
+
+## Reconfiguring After Install
+
+Switch the installed LaunchAgent trigger mode while preserving existing options (`--no-delay`, `--no-animation`, etc.):
+
+```zsh
+# For .pkg installs
+sudo /usr/local/bin/dock-clamshell --set-mode external-display
+
+# Switch back to clamshell mode
+sudo /usr/local/bin/dock-clamshell --set-mode clamshell
+```
+
+Or replace all LaunchAgent flags at once using `--configure`:
+
+```zsh
+sudo /usr/local/bin/dock-clamshell --configure --mode external-display --no-delay --no-animation
+```
+
+*(For per-user `install.sh` installs, omit `sudo` and run `~/.local/bin/dock-clamshell ...`.)*
 
 ## Status & Logs
 
 Inspect the current clamshell/display state, Dock preferences, and evaluated policy without making changes:
 
 ```zsh
+# For .pkg installs
+/usr/local/bin/dock-clamshell --status
+
+# For install.sh installs
 ~/.local/bin/dock-clamshell --status
 ```
 
-When running via LaunchAgent, logs are written to:
+When installed via `install.sh`, logs are written to:
 - `~/Library/Logs/dock-clamshell.log`
 - `~/Library/Logs/dock-clamshell.err.log`
 
 ## Uninstall
 
-Stop and remove the LaunchAgent and installed binary:
+For `.pkg` installs:
+
+```zsh
+sudo "/Library/Application Support/DockClamshell/uninstall.sh"
+```
+
+For `install.sh` installs:
 
 ```zsh
 ./uninstall.sh
 ```
 
-To also delete custom `autohide-delay` and `autohide-time-modifier` preferences and restore macOS defaults:
+Add `--reset-timing` to either command to also delete custom `autohide-delay` and `autohide-time-modifier` preferences and restore macOS defaults:
 
 ```zsh
-./uninstall.sh --reset-timing
+sudo "/Library/Application Support/DockClamshell/uninstall.sh" --reset-timing
 ```

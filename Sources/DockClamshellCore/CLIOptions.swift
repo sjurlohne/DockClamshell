@@ -17,6 +17,7 @@ public enum CLIParseError: Error, LocalizedError, Equatable {
     case invalidMode(String)
     case invalidNumber(flag: String, value: String)
     case conflictingTimingFlags
+    case conflictingAgentFlags
 
     public var errorDescription: String? {
         switch self {
@@ -30,11 +31,15 @@ public enum CLIParseError: Error, LocalizedError, Equatable {
             return "Invalid numeric value '\(value)' for \(flag)"
         case .conflictingTimingFlags:
             return "--reset-timing cannot be combined with --no-delay, --autohide-delay, --no-animation, or --animation-duration"
+        case .conflictingAgentFlags:
+            return "--set-mode and --configure cannot be combined with each other or with --once / --status"
         }
     }
 }
 
 public struct CLIOptions: Sendable, Equatable {
+    public static let appVersion = "1.0.0"
+
     public var mode: TriggerMode = .clamshell
     public var invert: Bool = false
     public var autohideDelay: DockTimingSetting = .unchanged
@@ -43,6 +48,9 @@ public struct CLIOptions: Sendable, Equatable {
     public var status: Bool = false
     public var verbose: Bool = false
     public var showHelp: Bool = false
+    public var showVersion: Bool = false
+    public var setMode: TriggerMode? = nil
+    public var configureAgent: Bool = false
     public var debounceMs: Int = 250
 
     public init(
@@ -54,6 +62,9 @@ public struct CLIOptions: Sendable, Equatable {
         status: Bool = false,
         verbose: Bool = false,
         showHelp: Bool = false,
+        showVersion: Bool = false,
+        setMode: TriggerMode? = nil,
+        configureAgent: Bool = false,
         debounceMs: Int = 250
     ) {
         self.mode = mode
@@ -64,6 +75,9 @@ public struct CLIOptions: Sendable, Equatable {
         self.status = status
         self.verbose = verbose
         self.showHelp = showHelp
+        self.showVersion = showVersion
+        self.setMode = setMode
+        self.configureAgent = configureAgent
         self.debounceMs = debounceMs
     }
 
@@ -137,11 +151,24 @@ public struct CLIOptions: Sendable, Equatable {
             case "--status":
                 options.status = true
 
+            case "--set-mode":
+                let raw = try nextValue(for: arg)
+                guard let parsed = TriggerMode(rawValue: raw) else {
+                    throw CLIParseError.invalidMode(raw)
+                }
+                options.setMode = parsed
+
+            case "--configure":
+                options.configureAgent = true
+
             case "-v", "--verbose":
                 options.verbose = true
 
             case "-h", "--help":
                 options.showHelp = true
+
+            case "-V", "--version":
+                options.showVersion = true
 
             default:
                 throw CLIParseError.unknownFlag(arg)
@@ -154,7 +181,57 @@ public struct CLIOptions: Sendable, Equatable {
             throw CLIParseError.conflictingTimingFlags
         }
 
+        if options.setMode != nil && options.configureAgent {
+            throw CLIParseError.conflictingAgentFlags
+        }
+
+        if (options.setMode != nil || options.configureAgent) && (options.once || options.status) {
+            throw CLIParseError.conflictingAgentFlags
+        }
+
         return options
+    }
+
+    public func toAgentArguments() -> [String] {
+        var args: [String] = []
+        if mode != .clamshell {
+            args.append(contentsOf: ["--mode", mode.rawValue])
+        }
+        if invert {
+            args.append("--invert")
+        }
+        switch autohideDelay {
+        case .unchanged, .reset:
+            break
+        case .value(let value):
+            if value == 0 {
+                args.append("--no-delay")
+            } else {
+                args.append(contentsOf: ["--autohide-delay", Self.formatSeconds(value)])
+            }
+        }
+        switch animationDuration {
+        case .unchanged, .reset:
+            break
+        case .value(let value):
+            if value == 0 {
+                args.append("--no-animation")
+            } else {
+                args.append(contentsOf: ["--animation-duration", Self.formatSeconds(value)])
+            }
+        }
+        if debounceMs != 250 {
+            args.append(contentsOf: ["--debounce-ms", String(debounceMs)])
+        }
+        if verbose {
+            args.append("--verbose")
+        }
+        return args
+    }
+
+    private static func formatSeconds(_ value: Double) -> String {
+        let formatted = String(format: "%.6g", value)
+        return formatted
     }
 
     public static let helpText = """
@@ -179,10 +256,16 @@ public struct CLIOptions: Sendable, Equatable {
                               Set com.apple.dock autohide-time-modifier to <sec> (>= 0)
       --reset-timing          Remove custom autohide-delay and autohide-time-modifier keys
 
+    LAUNCHAGENT MANAGEMENT:
+      --set-mode <clamshell|external-display>
+                              Update installed LaunchAgent trigger mode (preserving other flags) and reload
+      --configure             Replace installed LaunchAgent options with flags passed on this command and reload
+
     EXECUTION MODES:
       --once                  Apply timing/autohide once for current state and exit
-      --status                Print current display, clamshell, and Dock state without changes
+      --status                Print current display, clamshell, Dock, and LaunchAgent state without changes
       -v, --verbose           Log state evaluations and Dock updates
+      -V, --version           Print version information
       -h, --help              Show this help message
     """
 }

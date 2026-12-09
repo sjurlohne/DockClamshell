@@ -1,0 +1,11 @@
+#!/bin/zsh --no-rcs
+
+set -euo pipefail
+
+CONFIGURE_SCRIPT="/Library/Application Support/DockClamshell/configure-agent.sh"
+
+if [[ -x "$CONFIGURE_SCRIPT" ]]; then
+    "$CONFIGURE_SCRIPT"
+fi
+
+exit 0

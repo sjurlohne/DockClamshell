@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR=${0:A:h}
-LABEL="com.sjl.dock-clamshell"
+LABEL="dk.envo-it.dock-clamshell"
 INSTALL_DIR="$HOME/.local/bin"
 BINARY_PATH="$INSTALL_DIR/dock-clamshell"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"

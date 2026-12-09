@@ -1,0 +1,37 @@
+#!/bin/zsh --no-rcs
+
+set -euo pipefail
+
+LABEL="dk.envo-it.dock-clamshell"
+SYSTEM_PLIST="/Library/LaunchAgents/$LABEL.plist"
+OPTIONS_DIR="/Library/Application Support/DockClamshell/options"
+
+CONSOLE_USER=$(/usr/sbin/scutil <<< "show State:/Users/ConsoleUser" | /usr/bin/awk '/Name :/ && !/loginwindow/ { print $3 }')
+
+if [[ -n "$CONSOLE_USER" && "$CONSOLE_USER" != "root" ]]; then
+    CONSOLE_UID=$(/usr/bin/id -u "$CONSOLE_USER" 2>/dev/null || echo 0)
+    if [[ "$CONSOLE_UID" -ge 501 ]]; then
+        if [[ -f "$SYSTEM_PLIST" ]]; then
+            /bin/launchctl bootout "gui/$CONSOLE_UID" "$SYSTEM_PLIST" 2>/dev/null || true
+        else
+            /bin/launchctl bootout "gui/$CONSOLE_UID/$LABEL" 2>/dev/null || true
+        fi
+
+        # Clean up older per-user LaunchAgent if present to avoid duplicate daemons
+        CONSOLE_HOME=$(/usr/bin/dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{ print $2 }')
+        if [[ -n "$CONSOLE_HOME" ]]; then
+            USER_PLIST="$CONSOLE_HOME/Library/LaunchAgents/$LABEL.plist"
+            if [[ -f "$USER_PLIST" ]]; then
+                /bin/launchctl bootout "gui/$CONSOLE_UID" "$USER_PLIST" 2>/dev/null || true
+                /bin/rm -f "$USER_PLIST"
+            fi
+        fi
+    fi
+fi
+
+# Clear option markers so a reinstall with different customization starts clean
+if [[ -d "$OPTIONS_DIR" ]]; then
+    /bin/rm -rf "$OPTIONS_DIR"
+fi
+
+exit 0

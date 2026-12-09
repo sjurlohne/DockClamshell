@@ -204,4 +204,70 @@ final class DockClamshellTests: XCTestCase {
             XCTAssertEqual(error as? CLIParseError, .missingValue("--mode"))
         }
     }
+
+    func testParseVersionFlags() throws {
+        let shortOpts = try CLIOptions.parse(["-V"])
+        XCTAssertTrue(shortOpts.showVersion)
+
+        let longOpts = try CLIOptions.parse(["--version"])
+        XCTAssertTrue(longOpts.showVersion)
+    }
+
+    func testParseSetModeAndConfigureFlags() throws {
+        let setExt = try CLIOptions.parse(["--set-mode", "external-display"])
+        XCTAssertEqual(setExt.setMode, .externalDisplay)
+
+        let setClamshell = try CLIOptions.parse(["--set-mode", "clamshell"])
+        XCTAssertEqual(setClamshell.setMode, .clamshell)
+
+        let configureOpts = try CLIOptions.parse(["--configure", "--no-delay", "--mode", "external-display"])
+        XCTAssertTrue(configureOpts.configureAgent)
+        XCTAssertEqual(configureOpts.autohideDelay, .value(0))
+        XCTAssertEqual(configureOpts.mode, .externalDisplay)
+    }
+
+    func testParseConflictingAgentFlagsThrows() {
+        XCTAssertThrowsError(
+            try CLIOptions.parse(["--set-mode", "external-display", "--configure"])
+        ) { error in
+            XCTAssertEqual(error as? CLIParseError, .conflictingAgentFlags)
+        }
+
+        XCTAssertThrowsError(
+            try CLIOptions.parse(["--set-mode", "external-display", "--once"])
+        ) { error in
+            XCTAssertEqual(error as? CLIParseError, .conflictingAgentFlags)
+        }
+
+        XCTAssertThrowsError(
+            try CLIOptions.parse(["--configure", "--status"])
+        ) { error in
+            XCTAssertEqual(error as? CLIParseError, .conflictingAgentFlags)
+        }
+    }
+
+    func testToAgentArgumentsSerialization() throws {
+        XCTAssertEqual(CLIOptions().toAgentArguments(), [])
+
+        let standard = try CLIOptions.parse(["--mode", "external-display", "--no-delay", "--no-animation"])
+        XCTAssertEqual(
+            standard.toAgentArguments(),
+            ["--mode", "external-display", "--no-delay", "--no-animation"]
+        )
+
+        let custom = try CLIOptions.parse([
+            "--invert",
+            "--autohide-delay", "0.25",
+            "--animation-duration", "0.15",
+            "--debounce-ms", "100",
+            "--verbose",
+        ])
+        XCTAssertEqual(
+            custom.toAgentArguments(),
+            ["--invert", "--autohide-delay", "0.25", "--animation-duration", "0.15", "--debounce-ms", "100", "--verbose"]
+        )
+
+        let reset = try CLIOptions.parse(["--reset-timing"])
+        XCTAssertEqual(reset.toAgentArguments(), [])
+    }
 }

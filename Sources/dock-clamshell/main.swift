@@ -26,6 +26,21 @@ private func printStatus(options: CLIOptions) {
     let delayString = snapshot.autohideDelay.map { String(format: "%.3g", $0) } ?? "default"
     let animString = snapshot.autohideTimeModifier.map { String(format: "%.3g", $0) } ?? "default"
     let desiredString = desired.map { $0 ? "enabled (hide)" : "disabled (show)" } ?? "unchanged"
+    let installedAgent = AgentConfigurator.detectInstalledAgent()
+
+    let agentSummary: String
+    if let installedAgent {
+        let argsString = installedAgent.arguments.isEmpty
+            ? "<default>"
+            : installedAgent.arguments.joined(separator: " ")
+        agentSummary = """
+          scope:                  \(installedAgent.scope.rawValue)
+          plist:                  \(installedAgent.plistPath)
+          configured arguments:   \(argsString)
+        """
+    } else {
+        agentSummary = "  status:                 not installed"
+    }
 
     print("""
     Display & Clamshell State:
@@ -44,6 +59,9 @@ private func printStatus(options: CLIOptions) {
       mode:                   \(options.mode.rawValue)
       invert:                 \(options.invert ? "yes" : "no")
       desired autohide:       \(desiredString)
+
+    Installed LaunchAgent:
+    \(agentSummary)
     """)
 }
 
@@ -61,9 +79,28 @@ if options.showHelp {
     exit(0)
 }
 
+if options.showVersion {
+    print("dock-clamshell \(CLIOptions.appVersion)")
+    exit(0)
+}
+
 if options.status {
     printStatus(options: options)
     exit(0)
+}
+
+if options.setMode != nil || options.configureAgent {
+    do {
+        let updated = try AgentConfigurator.apply(options: options)
+        let argsText = updated.arguments.isEmpty ? "<default>" : updated.arguments.joined(separator: " ")
+        print("Updated LaunchAgent (\(updated.scope.rawValue)): \(updated.plistPath)")
+        print("Active arguments: \(argsText)")
+        print("LaunchAgent reloaded.")
+        exit(0)
+    } catch {
+        fputs("Error: \(error.localizedDescription)\n", stderr)
+        exit(1)
+    }
 }
 
 let daemon = DockMonitorDaemon(options: options)

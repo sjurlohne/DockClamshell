@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    color-scheme: light dark;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 16px;
+  }
+  h1 {
+    font-size: 18px;
+    margin-bottom: 10px;
+  }
+  ul {
+    padding-left: 20px;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+  <h1>Welcome to DockClamshell</h1>
+  <p>This installer sets up <strong>dock-clamshell</strong>, an event-driven macOS background agent that automatically toggles Dock autohide based on your MacBook's clamshell or external display state.</p>
+  <p>What will be installed:</p>
+  <ul>
+    <li><code>/usr/local/bin/dock-clamshell</code> — Universal CLI binary</li>
+    <li><code>/Library/LaunchAgents/dk.envo-it.dock-clamshell.plist</code> — Background LaunchAgent</li>
+    <li><code>/Library/Application Support/DockClamshell/</code> — Configuration and uninstall scripts</li>
+  </ul>
+  <p>Click <strong>Customize</strong> during installation to choose whether to disable the Dock autohide delay, disable the slide animation, or trigger on any external display.</p>
+</body>
+</html>
