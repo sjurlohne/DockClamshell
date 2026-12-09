@@ -1,85 +1,104 @@
 # DockClamshell
 
-An event-driven macOS Swift CLI and LaunchAgent (`dock-clamshell`) that automatically hides the Dock when your MacBook lid is open and keeps it visible in clamshell mode—with **zero polling**, **instant reaction**, and **no `killall Dock`** on lid transitions.
+`dock-clamshell` is an event-driven macOS Swift CLI and LaunchAgent that automatically toggles Dock autohide based on your MacBook's clamshell or external display state, with optional flags to configure Dock autohide delay and animation timing.
 
-It also includes options to remove the Dock autohide hover delay and slide animation (`autohide-delay` and `autohide-time-modifier`), replacing separate `defaults write` + `killall Dock` scripts.
+## What It Does
 
-## Why this instead of a polling shell script?
+By default (`clamshell` mode):
 
-- **Event-driven (`0%` idle CPU):** Listens directly to `IOPMrootDomain` IOKit interest notifications, `CGDisplayRegisterReconfigurationCallback`, and `NSWorkspace` wake notifications instead of spawning `bash`/`ioreg`/`grep` every 10 seconds.
-- **No Dock restarts on lid transitions:** Uses `CoreDockSetAutoHideEnabled` (`ApplicationServices`/`HIServices`) so the Dock animates/toggles live without interrupting Spaces, Mission Control, Stage Manager, or Cmd-Tab.
-- **Safe lid-close sleep handling:** When you close the lid *without* an external display (`AppleClamshellCausesSleep = Yes` and `externalDisplayCount == 0`), it skips toggling mid-sleep so the Dock doesn't flash on wake.
-- **Idempotent timing configuration:** `--no-delay` / `--no-animation` only write `com.apple.dock` preferences and restart the Dock once at startup if the values actually differ from your current preferences.
+| MacBook State | Dock Autohide |
+|---|---|
+| Lid open | Enabled (hidden) |
+| Lid closed in clamshell mode (external display active) | Disabled (always visible) |
+| Lid closed without external display (`AppleClamshellCausesSleep = Yes`) | Unchanged (avoids toggling during sleep) |
 
-## Quick Install
+In `external-display` mode, Dock autohide is disabled whenever at least one external display is active (even with the lid open) and enabled when only the built-in display is active. Use `--invert` to reverse either policy.
 
-Install the LaunchAgent with instant Dock show/hide (no delay, no animation):
+### Implementation Details
 
-```zsh
-./install.sh --no-delay --no-animation
-```
+- **Event-driven:** Listens for `IOPMrootDomain` IOKit interest notifications, `CGDisplayRegisterReconfigurationCallback`, and `NSWorkspace` wake notifications (`didWakeNotification` and `screensDidWakeNotification`), debounced on the main queue.
+- **Live Dock updates:** Uses `CoreDockSetAutoHideEnabled` (`ApplicationServices`/`HIServices`) to toggle autohide without restarting the Dock process.
+- **Startup timing configuration:** `--no-delay`, `--no-animation`, `--autohide-delay`, `--animation-duration`, and `--reset-timing` update `com.apple.dock` (`autohide-delay` / `autohide-time-modifier`) at startup and restart the Dock once only if those values changed.
 
-Or install with default Dock timing:
+## Requirements
+
+- macOS 14 or later
+- Xcode or Swift Command Line Tools (to build from source)
+
+## Install
+
+Install the LaunchAgent with default Dock timing:
 
 ```zsh
 ./install.sh
 ```
 
-Or trigger on **any external display** (even if the MacBook lid stays open):
+Install with zero autohide hover delay and zero slide animation:
+
+```zsh
+./install.sh --no-delay --no-animation
+```
+
+Install in `external-display` mode (shows the Dock whenever an external display is connected):
 
 ```zsh
 ./install.sh --mode external-display --no-delay --no-animation
 ```
 
-`install.sh` builds a release binary, copies it to `~/.local/bin/dock-clamshell`, writes `~/Library/LaunchAgents/com.sjl.dock-clamshell.plist` with `KeepAlive` + `Background` process type, and bootstraps it in your user GUI session.
+`install.sh` builds a release binary, installs it to `~/.local/bin/dock-clamshell`, writes `~/Library/LaunchAgents/com.sjl.dock-clamshell.plist` (`RunAtLoad`, `KeepAlive`, `ProcessType: Background`), and bootstraps the agent in your current `gui/$(id -u)` session.
 
 ## CLI Options
 
 ```text
 --mode <clamshell|external-display>
-    clamshell (default): Hide Dock when lid is open; show when lid is closed in clamshell mode.
-    external-display:    Hide Dock on built-in display only; show whenever an external display is connected.
+    Trigger mode (default: clamshell)
+      clamshell:        Hide Dock when lid is open; show in clamshell mode
+      external-display: Hide Dock on built-in only; show when external display is active
 --invert
-    Invert the autohide decision (show when open, hide when closed).
---no-delay
-    Set com.apple.dock autohide-delay to 0.
---no-animation
-    Set com.apple.dock autohide-time-modifier to 0.
---autohide-delay <sec>
-    Set custom com.apple.dock autohide-delay (>= 0).
---animation-duration <sec>
-    Set custom com.apple.dock autohide-time-modifier (>= 0).
---reset-timing
-    Remove custom autohide-delay and autohide-time-modifier keys.
+    Invert the autohide decision (show when open, hide when closed)
 --debounce-ms <ms>
-    Debounce delay for hardware/display events in ms (default: 250).
+    Debounce delay for hardware/display events in ms (default: 250)
+--no-delay
+    Set com.apple.dock autohide-delay to 0
+--no-animation
+    Set com.apple.dock autohide-time-modifier to 0
+--autohide-delay <sec>
+    Set com.apple.dock autohide-delay to <sec> (>= 0)
+--animation-duration <sec>
+    Set com.apple.dock autohide-time-modifier to <sec> (>= 0)
+--reset-timing
+    Remove custom autohide-delay and autohide-time-modifier keys
 --once
-    Apply settings once for the current state and exit.
+    Apply timing/autohide once for current state and exit
 --status
-    Print current clamshell/display state, Dock preferences, and evaluated policy without making changes.
+    Print current display, clamshell, and Dock state without changes
 -v, --verbose
-    Log state evaluations and Dock updates.
+    Log state evaluations and Dock updates
 -h, --help
-    Show help.
+    Show help
 ```
 
-## Check Status
+## Status & Logs
+
+Inspect the current clamshell/display state, Dock preferences, and evaluated policy without making changes:
 
 ```zsh
 ~/.local/bin/dock-clamshell --status
 ```
 
-Logs (if running via LaunchAgent) are written to:
+When running via LaunchAgent, logs are written to:
 - `~/Library/Logs/dock-clamshell.log`
 - `~/Library/Logs/dock-clamshell.err.log`
 
 ## Uninstall
 
+Stop and remove the LaunchAgent and installed binary:
+
 ```zsh
 ./uninstall.sh
 ```
 
-To also restore macOS default Dock autohide delay and animation timing:
+To also delete custom `autohide-delay` and `autohide-time-modifier` preferences and restore macOS defaults:
 
 ```zsh
 ./uninstall.sh --reset-timing
