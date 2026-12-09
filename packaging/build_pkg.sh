@@ -9,6 +9,7 @@ VERSION="1.0.0"
 ARCH_MODE="universal"
 SIGN_APP="-"
 SIGN_PKG=""
+NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 OUTPUT_DIR="$REPO_DIR/dist"
 
 usage() {
@@ -20,6 +21,7 @@ Options:
   --arch <universal|arm64|x86_64>  Target architecture(s) (default: universal)
   --sign-app <identity>            Code signing identity for binary (default: "-" ad-hoc)
   --sign-pkg <identity>            Developer ID Installer identity for .pkg (default: unsigned)
+  --notary-profile <profile>       Keychain profile for xcrun notarytool submit & staple
   --output-dir <dir>               Output directory for .pkg (default: ./dist)
   -h, --help                       Show this help message
 EOF
@@ -41,6 +43,10 @@ while (( $# > 0 )); do
             ;;
         --sign-pkg)
             SIGN_PKG=${2:?Missing value for --sign-pkg}
+            shift 2
+            ;;
+        --notary-profile)
+            NOTARY_PROFILE=${2:?Missing value for --notary-profile}
             shift 2
             ;;
         --output-dir)
@@ -264,6 +270,21 @@ fi
     --package-path "$PKGS_DIR" \
     "${PRODUCTBUILD_SIGN_ARGS[@]}" \
     "$PKG_OUTPUT"
+
+if [[ -n "$NOTARY_PROFILE" ]]; then
+    if [[ -z "$SIGN_PKG" ]]; then
+        echo "Error: --notary-profile requires --sign-pkg" >&2
+        exit 2
+    fi
+    echo "--> Submitting package for notarization (profile: $NOTARY_PROFILE)..."
+    /usr/bin/xcrun notarytool submit "$PKG_OUTPUT" \
+        --keychain-profile "$NOTARY_PROFILE" \
+        --wait
+    echo "--> Stapling notarization ticket..."
+    /usr/bin/xcrun stapler staple "$PKG_OUTPUT"
+    /usr/bin/xcrun stapler validate "$PKG_OUTPUT"
+    /usr/sbin/spctl -a -vv -t install "$PKG_OUTPUT"
+fi
 
 echo "=== Package Built Successfully ==="
 /usr/bin/lipo -info "$CORE_ROOT/usr/local/bin/dock-clamshell"

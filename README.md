@@ -76,7 +76,7 @@ To build a universal (`arm64` + `x86_64`) distribution package in `./dist/`:
 ./packaging/build_pkg.sh
 ```
 
-Run `./packaging/build_pkg.sh --help` for signing (`--sign-app`, `--sign-pkg`), architecture (`--arch`), and version (`--version`) options.
+Run `./packaging/build_pkg.sh --help` for signing (`--sign-app`, `--sign-pkg`), notarization (`--notary-profile`), architecture (`--arch`), and version (`--version`) options.
 
 ## CLI Options
 
